@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SecondSpan · Two-batch cutting planner</title>
+<style>
+*{box-sizing:border-box}
+:root{--navy:#142f3c;--sea:#007368;--blue:#365ab4;--grey:#4d626c;--line:#cfdbdc}
+body{margin:0;background:#f0f4f3;color:var(--navy);font:16px/1.46 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+header,main{width:min(1230px,94%);margin:auto}header,.row,nav{display:flex;gap:12px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid var(--line);padding:20px 0}header strong{font-size:26px;letter-spacing:-1.1px}header i{background:linear-gradient(90deg,var(--sea) 50%,transparent 50% 56%,var(--blue) 56%);width:32px;height:24px;transform:skewX(-16deg);margin-left:4px}
+main{display:grid;grid-template-columns:336px minmax(0,1fr);gap:22px;margin-top:22px;margin-bottom:20px}
+form,article{padding:23px;background:white;border:1px solid var(--line);border-radius:15px;min-width:0}form{align-self:start}
+.grow{flex:1}small,label{font-size:14px;color:var(--grey)}
+label{display:block;font-weight:600;min-width:0}
+select,button,input,textarea{font:inherit;color:inherit;border-radius:7px;background:#fff;border:1px solid #aabebf;padding:9px 12px;max-width:100%}
+button,select,summary{cursor:pointer}button{font-weight:600}button:hover,select:hover{border-color:var(--sea)}
+input,textarea,select{width:100%;display:block;margin-top:5px;color:var(--navy);font-size:16px;font-weight:400}
+textarea{resize:vertical;min-height:64px;font:16px/1.5 Consolas,monospace}input:invalid{border-color:#b14220}
+:focus-visible{outline:3px solid #d7772b;outline-offset:2px}
+h2,p,h1{margin:0 0 10px}h2{font-size:19px}h1{font-size:clamp(27px,3vw,36px);letter-spacing:-.8px;line-height:1.17}
+.fields{display:grid;grid-template-columns:1.15fr .9fr 1fr;gap:8px;margin:18px 0}.fields input{padding:9px}
+#csv,.primary{background:var(--sea);color:white;border-color:var(--sea)}
+button:disabled{opacity:.48;cursor:default}.primary{width:100%}
+details{font-size:14px;color:var(--grey);margin-top:14px}summary{font-weight:600;color:var(--sea)}details p{margin-top:10px}
+.hero{background-color:var(--navy);padding:24px 27px;color:white;border:0;position:relative;overflow:hidden}
+.kicker{font:600 13px/1.4 Consolas,monospace;letter-spacing:1.2px;text-transform:uppercase;color:#9ee7ce;margin-bottom:11px}
+.hero p{color:#def4f0;margin-bottom:18px}
+.meters{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border-top:1px solid #47606a;padding-top:12px}
+.meters b{display:block;font-size:23px;line-height:1.4}.meters small{color:#cadfe3}
+article+article{margin-top:15px}nav{gap:5px;margin:10px 0 13px}nav button{font-size:15px;padding:8px 11px}nav [aria-pressed=true]{background:var(--navy);color:white;border-color:var(--navy)}
+.bar{height:44px;display:flex;outline:1px solid #c2d2d4;border-radius:6px;overflow:hidden;background:white;margin:4px 0}
+.bar span{display:flex;align-items:center;justify-content:center;color:white;font-weight:600;overflow:hidden;font-size:15px;min-width:0;white-space:nowrap}
+.A{background:#007368}.B{background:#365ab4}.tail{background:repeating-linear-gradient(-45deg,#d5e2e5 0 3px,#edf3f3 3px 8px);color:var(--navy)!important}.short{background:#f5c4a3;color:#713316!important}
+.cut{margin-top:14px}.cut small{display:block}.legend{display:flex;flex-wrap:wrap;gap:7px 15px;color:var(--grey);font-size:14px}.legend i{display:inline-block;width:13px;height:13px;border-radius:3px;vertical-align:-1px;margin-right:6px}
+.note{padding:13px 15px;background:#e6f5ef;color:#114e45;border-left:4px solid var(--sea);border-radius:4px;margin-top:16px}
+#error{color:#932e19;font-weight:600;margin:10px 0}.check{font-size:15px;margin:16px 0 0;color:var(--grey)}.hidden,[hidden]{display:none!important}
+@media(max-width:870px){main{grid-template-columns:minmax(0,1fr);gap:14px}header{padding:13px 0;gap:7px}header small{display:none}form,article,.hero{padding:16px}header strong{font-size:22px}.meters b{font-size:18px}.meters small{font-size:13px}.bar span{font-size:13px}nav button{font-size:14px;padding:7px}header button{padding:7px}.row{gap:5px}.cut .row{font-size:14px}}
+@media print{body{background:#fff;font-size:14px}main{display:block}form,button,details,nav,.bench{display:none}*{print-color-adjust:exact}article,.hero{padding:13px}header{padding:6px 0}.cut,.note{break-inside:avoid}.bar{height:31px}}
+</style>
+<header><i></i><strong>SecondSpan</strong><small>Two-batch cut planning</small><span class="grow"></span><button id="print">Print</button><button id="csv">Cut list ↓</button></header>
+<main>
+<form id="job" novalidate>
+<h2>Cut orders</h2>
+<label>Load example<select id="examples"><option>01 The split remainder</option><option>02 Just 20 mm longer</option><option>03 Storage restriction</option><option>04 Single batch</option><option disabled>Custom order</option></select></label>
+<div class="fields"><label>Stock (mm)<input type="number" id="stock" required min="1" max="1000000" value="3000"></label><label>Kerf (mm)<input type="number" id="kerf" required min="0" max="1000000" value="3"></label><label>Keep ≥ mm<input type="number" id="keep" required min="0" max="1000000" value="300"></label></div>
+<label>A · Cut today<textarea id="first" rows="4" spellcheck="false">1800 × 1
+1400 × 1
+1000 × 1
+600 × 1</textarea></label><br>
+<label>B · Next order (optional)<textarea id="second" rows="2" spellcheck="false">980 × 1</textarea></label>
+<p><small>Length in mm × quantity. One size per line. Up to 80 pieces in total.</small></p>
+<button class="primary" id="plan">Plan both batches →</button><div id="error" role="alert"></div>
+<details><summary>Rules &amp; assumptions</summary>
+<p>All bars are identical. One cut consumes one kerf per piece, including the last. No end trims, grain constraints or clamps. All input lengths are whole millimetres.</p>
+<p>A remainder must meet the storage threshold after A to serve B. After B, any shorter remainder is classified as scrap. Hatching marks storable stock. Kerf gaps may be thinner than a pixel.</p>
+<p>Up to 16 pieces, a subset search minimizes fresh bars, then short scrap, then handoffs. Larger jobs compare feasible heuristics. A matching length bound certifies bar count only.</p>
+<p>Plan with confirmed demand. Check measurements and machine allowances before fabrication.</p></details>
+</form>
+<section id="results" hidden>
+<article class="hero" id="hero" aria-live="polite"></article>
+<article><div class="row"><h2 class="grow">Cut map</h2><small id="scale"></small></div>
+<nav aria-label="Compare layouts" id="compare"></nav>
+<div class="legend"><span><i class="A"></i>A · Today</span><span><i class="B"></i>B · Next</span><span><i class="tail"></i>Reusable</span><span><i class="short"></i>Short scrap</span></div>
+<div id="map"></div><div id="handoff"></div><p class="check" id="balance"></p></article>
+<article id="proof"></article>
+<article class="bench"><div class="row"><h2 class="grow">Does it work beyond this order?</h2><button id="study">Run 500 simulations</button></div>
+<p><small>Synthetic comparison with A first. Uses 3–6 parts in A and 1–4 in B. Lengths range from 300 to 2,100 mm in 50 mm steps. Each pair starts fresh with 3,000 mm stock, 3 mm kerf and a 300 mm storage rule. Seed 20261212. No shop data.</small></p>
+<div id="studyResult" aria-live="polite"></div></article>
+</section>
+</main>
+<script>
+// Each part consumes its finished length and one kerf. A bar can span
+// both jobs only when the remainder after the first job may be stored.
+function partition(pieces, stock, kerf, threshold) {
+  const n = pieces.length;
+  const count = 1 << n;
+  const today = new Int32Array(count);
+  const later = new Int32Array(count);
+  const feasible = new Uint8Array(count);
+  const scrap = new Int32Array(count);
+  const best = new Float64Array(count);
+  const choice = new Int32Array(count);
+  // Each successive objective outweighs all possible lower-order costs.
+  const unit = (stock * n + 1) * (n + 1);
+  for (let mask = 1; mask < count; mask++) {
+    const anchor = mask & -mask;
+    const i = 31 - Math.clz32(anchor);
+    const rest = mask ^ anchor;
+    const part = pieces[i];
+    today[mask] = today[rest] + (part.batch === 'A' ? part.mm + kerf : 0);
+    later[mask] = later[rest] + (part.batch === 'B' ? part.mm + kerf : 0);
+    const tail = stock - today[mask] - later[mask];
+    const mixed = today[mask] > 0 && later[mask] > 0;
+    feasible[mask] = tail >= 0 && (!mixed || stock - today[mask] >= threshold);
+    scrap[mask] = tail < threshold ? tail : 0;
+    best[mask] = Infinity;
+    // Choose the bar containing the lowest indexed piece. Every partition
+    // has exactly one such bar, which removes symmetric permutations.
+    for (let set = rest;; set = (set - 1) & rest) {
+      const group = set | anchor;
+      if (feasible[group]) {
+        const transfer = Number(today[group] > 0 && later[group] > 0);
+        const score = best[mask ^ group] + unit + scrap[group] * (n + 1) + transfer;
+        if (score < best[mask]) {
+          best[mask] = score;
+          choice[mask] = group;
+        }
+      }
+      if (!set) break;
+    }
+  }
+  const bars = [];
+  for (let mask = count - 1; mask; mask ^= choice[mask]) {
+    const group = choice[mask];
+    if (!group) throw Error('No feasible layout for this list.');
+    bars.push({
+      cuts: pieces.filter((p,i) => group & (1 << i)),
+      tail: stock - today[group] - later[group]
+    });
+  }
+  return bars;
+}
+
+function greedy(pieces, job, bars = [], nextFit = false) {
+  const ordered = nextFit ? pieces : [...pieces].sort((a,b) => b.mm - a.mm);
+  for (const part of ordered) {
+    const need = part.mm + job.kerf;
+    let target;
+    for (let i = bars.length - 1; i >= 0; i--) {
+      const bar = bars[i];
+      const crosses = part.batch === 'B' && bar.cuts.at(-1).batch === 'A';
+      if (bar.tail >= need && (!crosses || bar.tail >= job.keep) &&
+          (!target || bar.tail < target.tail)) target = bar;
+      if (nextFit) break;
+    }
+    if (!target) {
+      target = {cuts: [], tail: job.stock};
+      bars.push(target);
+    }
+    target.cuts.push(part);
+    target.tail -= need;
+  }
+  return bars;
+}
+
+function evaluate(bars, job) {
+  const cuts = bars.flatMap(bar => bar.cuts);
+  const used = cuts.reduce((s,p) => s + p.mm, 0);
+  const kerf = cuts.length * job.kerf;
+  const saved = bars.reduce((s,b) => s + (b.tail >= job.keep ? b.tail : 0), 0);
+  const scrap = bars.reduce((s,b) => s + (b.tail < job.keep ? b.tail : 0), 0);
+  const transfers = bars.filter(b => b.cuts[0].batch !== b.cuts.at(-1).batch).length;
+  if (used + kerf + saved + scrap !== bars.length * job.stock) throw Error('Length check failed.');
+  return {bars, used, kerf, saved, scrap, transfers};
+}
+
+function solve(job) {
+  const {a,b,stock,kerf,keep} = job;
+  const all = a.concat(b);
+  const flat = pieces => pieces.length <= 16
+    ? partition(pieces, stock, kerf, keep) : greedy(pieces, job);
+  const separate = evaluate(flat(a).concat(flat(b)), job);
+  // Finish batch A independently, then best-fit B into any eligible tails.
+  const sequential = evaluate(greedy(b, job, flat(a)), job);
+  const typed = evaluate(greedy(all, job, [], true), job);
+  const exact = all.length <= 16;
+  const options = [separate, sequential, typed];
+  if (exact) options.unshift(evaluate(flat(all), job));
+  const plan = options.sort((x,y) => x.bars.length - y.bars.length ||
+    x.scrap - y.scrap || x.transfers - y.transfers)[0];
+  const lower = Math.ceil((plan.used + plan.kerf)/stock);
+  return {separate, sequential, typed, plan, lower, exact};
+}
+
+const get=id=>document.getElementById(id);
+let job, result, view='plan';
+const names={plan:'Together',sequential:'A first',separate:'Separate',typed:'Input order'};
+function parse(text,batch,stock,kerf){
+ const pieces=[];
+ for(const [i,line] of text.split('\n').entries()){
+  if(!line.trim())continue;
+  const match=line.trim().match(/^(\d+)(?:\s*[xX×*]\s*(\d+))?$/);
+  if(!match||!(+match[1])||match[2]!==undefined&&!(+match[2]))throw Error('Check '+batch+', line '+(i+1)+'. Use e.g. 850 × 2.');
+  const mm=+match[1],qty=+(match[2]||1);
+  if(mm+kerf>stock)throw Error('Batch '+batch+' line '+(i+1)+' exceeds stock including kerf.');
+  if(qty+pieces.length>80)throw Error('Use at most 80 pieces.');
+  for(let k=0;k<qty;k++)pieces.push({batch,mm});
+ }
+ return pieces;
+}
+const count=n=>n+' bar'+(n===1?'':'s');
+const num=n=>n.toLocaleString('en-US');
+function afterA(bar){return job.stock-bar.cuts.reduce((s,c)=>s+(c.batch==='A'?c.mm+job.kerf:0),0)}
+function draw(key){
+ view=key;
+ const {stock,kerf,keep}=job, selected=result[key],{bars,used,saved,scrap}=selected;
+ get('scale').textContent=stock+' mm stock · '+kerf+' mm kerf · keep ≥ '+keep+' mm';
+ for(const button of get('compare').children)button.setAttribute('aria-pressed',button.dataset.key===key);
+ const transfers=[];
+ get('map').innerHTML=bars.map((bar,i)=>{
+   const rem=afterA(bar), mixed=bar.cuts[0].batch!==bar.cuts.at(-1).batch;
+   if(mixed) transfers.push('Tag S'+(i+1)+' after A. Store '+rem+' mm for B ('+bar.cuts.filter(p=>p.batch==='B').map(p=>p.mm).join(' + ')+' mm plus kerf).');
+   const parts=bar.cuts.map(p=>[p.batch,p.mm]); if(bar.tail)parts.push([bar.tail>=keep?'tail':'short',bar.tail]);
+   const chart=parts.map(([name,mm])=>'<span class="'+name+'" style="width:'+mm*100/stock+'%;margin-right:'+(name.length===1?kerf*100/stock:0)+'%">'+(mm>=stock*.16?mm:'')+'</span>').join('');
+   return '<div class="cut"><div class="row"><b class="grow">S'+(i+1)+' &nbsp; '+bar.cuts.map(p=>p.batch+' '+p.mm).join(' · ')+'</b><small>'+bar.tail+' mm '+(bar.tail===0?'left':bar.tail>=keep?'reusable':'scrap')+'</small></div><div class="bar" aria-hidden="true">'+chart+'</div></div>';
+ }).join('');
+ get('handoff').innerHTML=transfers.length?'<div class="note"><b>Handoff to next order</b><br>'+transfers.join('<br>')+'</div>':'';
+ get('balance').textContent=names[key]+' · '+num(stock*bars.length)+' mm = '+num(used)+' parts + '+selected.kerf+' kerf + '+num(saved)+' reusable + '+num(scrap)+' short scrap.';
+}
+function run(){
+ try{
+  if(!get('job').checkValidity())throw Error('Use whole millimetres within the allowed range. Stock must be positive.');
+  const stock=+get('stock').value,kerf=+get('kerf').value,keep=+get('keep').value;
+  if(keep>stock)throw Error('Keep threshold must fit on a bar.');
+  const a=parse(get('first').value,'A',stock,kerf),b=parse(get('second').value,'B',stock,kerf);
+  if(!a.length||a.length+b.length>80)throw Error('Enter at least one A piece and at most 80 pieces in total.');
+  job={stock,kerf,keep,a,b};result=solve(job);
+  const {plan,sequential,lower,exact,typed}=result,base=b.length?sequential:typed;
+  const delta=base.bars.length-plan.bars.length,n=plan.bars.length;
+  const stat=(s,x)=>'<div><small>'+s+'</small><b>'+x+'</b></div>';
+  const firstTails=sequential.bars.filter(bar=>bar.cuts[0].batch==='A').map(afterA);
+  const bestTail=Math.max(0,...firstTails.filter(l=>l>=keep));
+  let story=b.length&&delta&&bestTail<Math.max(...b.map(p=>p.mm+kerf))?'After A alone, the longest eligible tail is '+bestTail+' mm. B needs '+Math.max(...b.map(p=>p.mm+kerf))+' mm in one piece, including kerf.':(delta?'The same parts fit on '+count(delta)+' less stock than the comparison layout.':'No reduction in bar count versus '+(b.length?'A first':'input order')+'. Compare the layouts and offcuts below.');
+  get('hero').innerHTML='<div class="kicker">'+(exact?'Exact search':n===lower?'Heuristic · bar count certified':'Heuristic')+'  /  '+(a.length+b.length)+' parts</div><h1>'+(delta?'Open '+count(n)+' instead of '+base.bars.length:count(n)+' for this order')+'</h1><p>'+story+'</p><div class="meters">'+stat('New stock avoided',num(delta*stock)+' mm')+stat('Parts / stock',(plan.used*100/(stock*n)).toFixed(1)+'%')+stat('Lower bound',count(lower))+'</div>';
+  get('compare').innerHTML=Object.keys(names).filter(k=>b.length||['plan','typed'].includes(k)).map(k=>'<button data-key="'+k+'">'+names[k]+' · '+result[k].bars.length+'</button>').join('');
+  for(const btn of get('compare').children)btn.onclick=()=>draw(btn.dataset.key);
+  get('proof').innerHTML='<h2>What the comparison proves</h2><p>Parts plus kerf total '+num(plan.used+plan.kerf)+' mm. Dividing by '+stock+' and rounding up gives a lower bound of '+count(lower)+'. '+(n===lower?'This layout reaches that bound.':exact?'Exhaustive partitioning rules out fewer bars under these constraints.':'A better combination may exist.')+'</p><p>'+(b.length?'A first optimizes A in isolation (heuristic above 16), then fits B longest-first into the tightest eligible tails or new bars. Separate keeps the orders apart. ':'')+'Input order fills only the current bar. The headline compares the joint layout with '+(b.length?'A first':'input order')+'.</p><small>Unused material can still have value. Short scrap plus kerf is '+num(base.scrap+base.kerf)+' mm for the comparison and '+num(plan.scrap+plan.kerf)+' mm together. Avoided purchases do not measure waste or emissions saved.</small>';
+  get('results').hidden=false;get('csv').disabled=get('print').disabled=false;get('error').textContent='';draw('plan');
+ }catch(e){invalidate(e.message)}
+}
+function invalidate(msg){result=null;get('results').hidden=true;get('csv').disabled=get('print').disabled=true;get('error').textContent=msg}
+get('job').onsubmit=e=>{e.preventDefault();run()};
+get('job').oninput=e=>{if(e.target.id!=='examples'){get('examples').selectedIndex=4;invalidate('Order edited. Recalculate to refresh the cut map.')}};
+get('examples').onchange=e=>{
+ const i=e.target.selectedIndex;
+ get('stock').value=3000;get('kerf').value=3;get('keep').value=i===2?1100:300;
+ get('first').value=i===3?'1700 × 4\n1280 × 4':'1800 × 1\n1400 × 1\n1000 × 1\n600 × 1';
+ get('second').value=['980 × 1','1000 × 1','980 × 1',''][i];run()
+};
+get('print').onclick=()=>window.print();
+function csvText(){
+ const rows=[['layout','bar','batch','sequence','length_mm','kerf_mm','remaining_mm','action','stock_mm','keep_mm']];
+ result[view].bars.forEach((bar,i)=>{
+  let left=job.stock;
+  bar.cuts.forEach((p,j)=>{
+   left-=p.mm+job.kerf;
+   const next=bar.cuts[j+1];
+   const action=next?(p.batch===next.batch?'continue':'store_for_B'):(!left?'empty':left>=job.keep?'keep':'scrap');
+   rows.push([view,'S'+(i+1),p.batch,j+1,p.mm,job.kerf,left,action,job.stock,job.keep])
+  });
+ });
+ return rows.map(row=>row.join(',')).join('\r\n')
+}
+get('csv').onclick=()=>{
+ if(!result)return;
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob([csvText()],{type:'text/csv'}));
+ link.download='SecondSpan-'+view+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
+};
+run();
+// This illustrative benchmark is independent of the current cut order.
+// The fixed seed and sampling scheme are mirrored by benchmark.cjs.
+async function runStudy(){
+ const trigger=get('study'), out=get('studyResult');
+ trigger.disabled=true;
+ let seed=20261212;
+ const rand=n=>(seed=seed*16807%2147483647)%n;
+ const generate=(batch,n)=>Array.from({length:n},()=>({mm:300+50*rand(37),batch}));
+ let before=0,after=0,fewer=0,increase=0,decrease=0,trash1=0,trash2=0,hand1=0,hand2=0;
+ let example;
+ for(let i=0;i<500;i++){
+  if(i%50===0){
+   trigger.textContent='Running '+i+' / 500';
+   await new Promise(resolve=>setTimeout(resolve,12));
+  }
+  const sample={stock:3000,kerf:3,keep:300,a:generate('A',3+rand(4)),b:generate('B',1+rand(4))};
+  const {sequential:s,plan:p}=solve(sample);
+  before+=s.bars.length;after+=p.bars.length;trash1+=s.scrap;trash2+=p.scrap;hand1+=s.transfers;hand2+=p.transfers;
+  if(p.bars.length<s.bars.length)fewer++;
+  if(p.scrap>s.scrap){increase++;if(!example)example=sample}
+  if(p.scrap<s.scrap)decrease++;
+ }
+ const stat=(n,text,color)=>'<div style="width:'+100*n/500+'%;background:'+color+';color:white;text-align:center;padding:7px 0" title="'+text+'">'+n+'</div>';
+ out.innerHTML='<div class="note"><b>'+num(before)+' → '+num(after)+' bars · '+((before-after)*100/before).toFixed(2)+'% fewer</b><br>Joint planning used fewer bars on '+fewer+' of 500 simulated pairs. Handoffs rose from '+hand1+' to '+hand2+'.</div>'+
+ '<p style="margin:14px 0 5px"><b>Short scrap by order pair</b></p><div style="display:flex;border-radius:6px;overflow:hidden" aria-hidden="true">'+stat(decrease,'Less','#007368')+stat(500-increase-decrease,'Same','#4d626c')+stat(increase,'More','#ad4922')+'</div>'+
+ '<p><small>'+decrease+' less · '+(500-increase-decrease)+' equal · '+increase+' more. Total short scrap changed from '+num(trash1)+' to '+num(trash2)+' mm. The same number of cuts is required.</small></p><button id="loadCounter">Load a case with more scrap ↑</button>';
+ get('loadCounter').onclick=()=>{
+  if(!example)return;
+  get('examples').selectedIndex=4;
+  for(const k of ['stock','kerf','keep'])get(k).value=example[k];
+  for(const [id,key] of [['first','a'],['second','b']])get(id).value=example[key].map(p=>p.mm+' × 1').join('\n');
+  run();get('hero').scrollIntoView({block:'start'});
+ };
+ trigger.textContent='Run again';trigger.disabled=false;
+}
+get('study').onclick=runStudy;
+
+</script></html>

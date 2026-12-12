@@ -1,0 +1,6 @@
+layout,bar,batch,sequence,length_mm,kerf_mm,remaining_mm,action,stock_mm,keep_mm
+plan,S1,A,1,1800,3,1197,continue,3000,300
+plan,S1,A,2,1000,3,194,scrap,3000,300
+plan,S2,A,1,1400,3,1597,continue,3000,300
+plan,S2,A,2,600,3,994,store_for_B,3000,300
+plan,S2,B,3,980,3,11,scrap,3000,300
